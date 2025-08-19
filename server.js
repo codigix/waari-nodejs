@@ -7,15 +7,11 @@ const http = require('http');
 const socketIo = require('socket.io');
 const { createClient } = require('@supabase/supabase-js');
 const jwt = require('jsonwebtoken'); // ✅ Added for token
+const supabase = require("./supabaseClient")
 
 const app = express();
 const server = http.createServer(app);
 
-// ✅ Supabase client
-const supabase = createClient(
-  process.env.SUPABASE_URL,
-  process.env.SUPABASE_SERVICE_ROLE_KEY // backend only
-);
 
 // ✅ Socket.io with CORS
 const io = socketIo(server, {
@@ -108,7 +104,7 @@ const adminRoutes = require('./src/routes/admin.routes');
 const couponsRoutes = require('./src/routes/couponsRoutes');
 const enquiryReportRoutes = require('./src/routes/enquiryReportRoutes');
 const reportRoutes = require('./src/routes/reportRoutes');
-const roleRoutes = require('./src/routes/roleRoutes');
+const roleRoutes = require('./src/routes/roleRoutes');//
 const operationRoutes = require('./src/routes/operation.routes');
 const accountsRoutes = require('./src/routes/accounts.routes');
 const webRoutes = require('./src/routes/webRoutes');
@@ -122,7 +118,7 @@ app.use('/api/admin', adminRoutes);
 app.use('/api/coupon', couponsRoutes);
 app.use('/api/enquiry-report', enquiryReportRoutes);
 app.use('/api/report', reportRoutes);
-app.use('/api/role', roleRoutes);
+app.use('/api/role', roleRoutes);//
 app.use('/api/operations', operationRoutes);
 app.use('/api/accounts', accountsRoutes);
 app.use('/api', webRoutes);

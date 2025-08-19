@@ -1,18 +1,39 @@
+// src/routes/roleRoutes.js
 const express = require("express");
-const RoleManagementController = require('../controllers/admin/RoleManagementController');
+const RoleManagementController = require("../controllers/admin/roleManagementController.js");
 
 const router = express.Router();
 
-// Example: GET all roles
-router.get("/roles", RoleManagementController.getAllRoles);
+// ---------- Categories & Lists ----------
+router.get("/categories", RoleManagementController.getCategories);
+router.post("/lists/by-category", RoleManagementController.getListsByCatId);
+router.get("/lists/all", RoleManagementController.getAllLists);
 
-// Example: POST create role
-router.post("/roles", RoleManagementController.createRole);
+// ---------- Roles ----------
+router.post("/roles", RoleManagementController.addRoles); // Create role
+router.get("/roles", RoleManagementController.listRoles); // List roles
+router.post("/roles/get", RoleManagementController.getRoleData); // Get single role by ID
+router.put("/roles/update", RoleManagementController.updateRoleData); // Update role
+router.get("/roles/dropdown", RoleManagementController.dropdownRoles);
 
-// Example: PUT update role
-router.put("/roles/:roleId", RoleManagementController.updateRole);
+// ---------- Users ----------
+router.post("/users", RoleManagementController.addUser); // Create user
+router.get("/users", RoleManagementController.listsUser); // List users
+router.post("/users/get", RoleManagementController.viewUsersData); // View single user
+router.put("/users/update", RoleManagementController.updateUsersData); // Update user
+router.patch("/users/status", RoleManagementController.updateUserStatus); // Update status
+router.delete("/users", RoleManagementController.deleteUser); // Delete user
 
-// Example: DELETE delete role
-router.delete("/roles/:roleId", RoleManagementController.deleteRole);
+// ---------- Auth ----------
+router.post("/auth/login", RoleManagementController.userLogin);
+router.post("/auth/verify-otp", RoleManagementController.verifyOtp);
+router.post("/auth/forget-password", RoleManagementController.forgetPassword);
+router.post(
+  "/auth/verify-forget-password-otp",
+  RoleManagementController.verifyForgetPasswordOtp
+);
 
-module.exports = router; // ✅ MUST EXPORT ROUTER
+// ---------- Permissions ----------
+router.get("/test-permission", RoleManagementController.testPermission);
+
+module.exports = router;
