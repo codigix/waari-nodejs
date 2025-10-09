@@ -1,145 +1,176 @@
-// server.js
-require('dotenv').config();
-const express = require('express');
-const cors = require('cors');
-const path = require('path');
-const http = require('http');
-const socketIo = require('socket.io');
-const { createClient } = require('@supabase/supabase-js');
-const jwt = require('jsonwebtoken'); // ✅ Added for token
-const supabase = require("./supabaseClient")
+require("dotenv").config();
+const express = require("express");
+const cors = require("cors");
+const path = require("path");
+const http = require("http");
+const socketIo = require("socket.io");
+const db = require("./db");
+const jwt = require("jsonwebtoken");
+const bcrypt = require("bcrypt");
+const bodyParser = require("body-parser");
 
 const app = express();
 const server = http.createServer(app);
 
-
 // ✅ Socket.io with CORS
 const io = socketIo(server, {
   cors: {
-    origin: process.env.CLIENT_ORIGIN || 'http://localhost:5173',
-    methods: ['GET', 'POST'],
-    credentials: true
-  }
+    origin: process.env.CLIENT_ORIGIN || "http://localhost:5173",
+    methods: ["GET", "POST"],
+    credentials: true,
+  },
 });
 
 // ✅ Middleware
-app.use(cors({
-  origin: process.env.CLIENT_ORIGIN || 'http://localhost:5173',
-  methods: ['GET', 'POST', 'PUT', 'DELETE'],
-  credentials: true
-}));
+app.use(
+  cors({
+    origin: process.env.CLIENT_ORIGIN || "http://localhost:5173",
+    methods: ["GET", "POST", "PUT", "DELETE"],
+    credentials: true,
+  })
+);
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
+app.use(bodyParser.json());
+// Serve static uploads folder
+app.use("/uploads", express.static(path.join(__dirname, "uploads")));
+
+// ✅ JWT Middleware
+const verifyToken = (req, res, next) => {
+  const token = req.headers.authorization?.split(" ")[1];
+  if (!token) return res.status(401).json({ error: "No token provided" });
+
+  jwt.verify(token, process.env.JWT_SECRET || "supersecret", (err, decoded) => {
+    if (err) return res.status(403).json({ error: "Invalid token" });
+    req.user = decoded;
+    next();
+  });
+};
+
+// ✅ Role Middleware
+const requireRole = (roleId) => (req, res, next) => {
+  if (req.user.roleId !== roleId) {
+    return res.status(403).json({ error: "Access denied" });
+  }
+  next();
+};
 
 // ===== Default Test Route =====
-app.get('/', (req, res) => {
-  res.send('Hello from Node.js + Socket.io + Supabase');
+app.get("/", (req, res) => {
+  res.send("Hello from Node.js + Socket.io + MySQL");
 });
 
-// ===== Supabase Test Route =====
-app.get('/api/users', async (req, res) => {
-  const { data, error } = await supabase.from('users').select('*');
-  if (error) return res.status(500).json({ error: error.message });
-  res.json(data);
+// ===== MySQL Test Route =====
+// app.get('/api/users', (req, res) => {
+//   db.query('SELECT * FROM users', (err, results) => {
+//     if (err) return res.status(500).json({ error: err.message });
+//     res.json(results);
+//   });
+// });
+
+// ===== Login API (Secure with bcrypt) =====
+// app.post('/api/login', (req, res) => {
+//   const { email, password } = req.body;
+//   if (!email || !password) {
+//     return res.status(400).json({ error: 'Email and password are required' });
+//   }
+
+//   const query = 'SELECT * FROM users WHERE email = ?';
+//   db.query(query, [email], async (err, results) => {
+//     if (err) return res.status(500).json({ error: err.message });
+
+//     const user = results[0];
+//     if (!user) {
+//       return res.status(401).json({ error: 'Invalid email or password' });
+//     }
+
+//     const match = await bcrypt.compare(password, user.password);
+//     if (!match) {
+//       return res.status(401).json({ error: 'Invalid email or password' });
+//     }
+
+//     const token = jwt.sign(
+//       { id: user.id, email: user.email, roleId: user.roleId },
+//       process.env.JWT_SECRET || 'supersecret'
+//     );
+
+//     res.json({
+//       message: 'Login successful',
+//       token,
+//       permissions: user.permissions ? JSON.parse(user.permissions) : [],
+//       roleId: user.roleId || null,
+//       userId: user.id
+//     });
+//   });
+// });
+
+// ===== Protected Route Example =====
+// app.get('/api/admin/dashboard', verifyToken, requireRole(1), (req, res) => {
+//   res.json({ message: 'Welcome Admin', user: req.user });
+// });
+
+// ===== Operation Routes =====
+const authRoutes = require("./src/routes/AuthRoute");
+const userRoute = require("./src/routes/user.routes");
+app.use("/api", userRoute);
+app.use("/api", authRoutes);
+const operationRoutes = require("./src/routes/operationRoutes");
+app.use("/api/operations", operationRoutes);
+
+const roleRoutes = require("./src/routes/roleRoutes");
+app.use("/api/role", roleRoutes);
+const userRoutes = require("./src/routes/userRoute");
+app.use("/api/user", userRoutes);
+const billRoutes = require("./src/routes/billRoute");
+app.use("/api/billing", billRoutes);
+
+const groupTourRoutes = require("./src/routes/groupTourRoute");
+app.use("/api", groupTourRoutes);
+const GTourRoute = require("./src/routes/GTourRoute");
+app.use("/api", GTourRoute);
+const roleRoute = require("./src/routes/roleRoute");
+app.use("/api", roleRoute);
+
+const adminRoutes = require("./src/routes/admin");
+app.use("/api", adminRoutes);
+const AddTourRoutes = require("./src/routes/AddTour");
+app.use("/api", AddTourRoutes);
+const enqueriesRoutes = require("./src/routes/EnqueriesRoutes");
+app.use("/api", enqueriesRoutes);
+
+// const cityListRoutes = require("./src/routes/cityList");
+// app.use("/api/city-list", cityListRoutes.cityList)
+// const groupTourRoutes = require("./src/routes/groupTourRoute");
+// app.use("/api/group-tour", groupTourRoutes);
+//  const adminRoutes = require("./src/routes/admin");
+// // const couponRoute = require("./src/routes/coupon");
+// app.use("/admin", adminRoutes);
+// app.use("/coupons", couponRoute);
+
+// ===== Socket.io Connection with Auth =====
+io.use((socket, next) => {
+  const token = socket.handshake.auth?.token;
+  if (!token) return next(new Error("Unauthorized"));
+
+  jwt.verify(token, process.env.JWT_SECRET || "supersecret", (err, decoded) => {
+    if (err) return next(new Error("Invalid token"));
+    socket.user = decoded;
+    next();
+  });
 });
 
-// ===== Login API (Plain Passwords for Now) =====
-app.post('/api/user-login', async (req, res) => {
-  try {
-    const { email, password } = req.body;
-
-    if (!email || !password) {
-      return res.status(400).json({ error: 'Email and password are required' });
-    }
-
-    // Fetch user
-    const { data: user, error } = await supabase
-      .from('users')
-      .select('*')
-      .eq('email', email)
-      .eq('password', password) // ⚠️ plain text password (use bcrypt in production!)
-      .single();
-
-    if (error || !user) {
-      return res.status(401).json({ error: 'Invalid email or password' });
-    }
-
-    // ✅ Generate JWT
-    const token = jwt.sign(
-      { id: user.id, email: user.email },
-      process.env.JWT_SECRET || 'supersecret',
-      { expiresIn: '1h' }
-    );
-
-    return res.json({
-      message: 'Login successful',
-      token,
-      permissions: user.permissions || [], // return from db if exists
-      roleId: user.roleId || null,
-      userId: user.id
-    });
-
-  } catch (err) {
-    console.error("Server error:", err.message);
-    return res.status(500).json({ error: 'Internal server error' });
-  }
-});
-
-// server.js / app.js
-app.get("/api/get-new-reqests-count", async (req, res) => {
-  try {
-    // Example: count new requests from DB
-    const { count } = await db("requests").where("status", "new").count().first();
-    res.json({ success: true, count });
-  } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
-  }
-});
-
-
-
-// ===== Your other routes (sales, admin, etc.) =====
-const salesRoutes = require('./src/routes/sales.routes');
-const adminRoutes = require('./src/routes/admin.routes');
-const couponsRoutes = require('./src/routes/couponsRoutes');
-const enquiryReportRoutes = require('./src/routes/enquiryReportRoutes');
-const reportRoutes = require('./src/routes/reportRoutes');
-const roleRoutes = require('./src/routes/roleRoutes');//
-const operationRoutes = require('./src/routes/operation.routes');
-const accountsRoutes = require('./src/routes/accounts.routes');
-const webRoutes = require('./src/routes/webRoutes');
-const commonRoutes = require('./src/routes/common.routes');
-const testRoutes = require('./src/routes/testRoute');
-const tourRoutes = require('./src/routes/tourRoutes');
-// const countsRoutes = require('./src/routes/counts.js');
-
-app.use('/api/sales', salesRoutes);
-app.use('/api/admin', adminRoutes);
-app.use('/api/coupon', couponsRoutes);
-app.use('/api/enquiry-report', enquiryReportRoutes);
-app.use('/api/report', reportRoutes);
-app.use('/api/role', roleRoutes);//
-app.use('/api/operations', operationRoutes);
-app.use('/api/accounts', accountsRoutes);
-app.use('/api', webRoutes);
-app.use('/api/common', commonRoutes);
-app.use('/api/test', testRoutes);
-app.use('/api/tour', tourRoutes);
-// app.use('/api/counts', countsRoutes);
-
-// ===== Socket.io Connection =====
-io.on('connection', (socket) => {
-  console.log('🟢 A user connected');
-  socket.on('disconnect', () => {
-    console.log('🔴 User disconnected');
+io.on("connection", (socket) => {
+  console.log("🟢 A user connected:", socket.user?.email || "Unknown");
+  socket.on("disconnect", () => {
+    console.log("🔴 User disconnected");
   });
 });
 
 // ===== Serve Frontend in Production =====
-if (process.env.NODE_ENV === 'production') {
-  app.use(express.static(path.join(__dirname, 'client', 'dist')));
-  app.get('*', (req, res) => {
-    res.sendFile(path.join(__dirname, 'client', 'dist', 'index.html'));
+if (process.env.NODE_ENV === "production") {
+  app.use(express.static(path.join(__dirname, "client", "dist")));
+  app.get("*", (req, res) => {
+    res.sendFile(path.join(__dirname, "client", "dist", "index.html"));
   });
 }
 

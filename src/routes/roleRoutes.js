@@ -1,39 +1,43 @@
-// src/routes/roleRoutes.js
+// routes/roleRoutes.js
 const express = require("express");
-const RoleManagementController = require("../controllers/admin/roleManagementController.js");
-
 const router = express.Router();
+const db = require('../../db');
 
-// ---------- Categories & Lists ----------
-router.get("/categories", RoleManagementController.getCategories);
-router.post("/lists/by-category", RoleManagementController.getListsByCatId);
-router.get("/lists/all", RoleManagementController.getAllLists);
+// Test Permission API
+router.get("/test-permission/:id", async (req, res) => {
+  try {
+    const { id } = req.params;
 
-// ---------- Roles ----------
-router.post("/roles", RoleManagementController.addRoles); // Create role
-router.get("/roles", RoleManagementController.listRoles); // List roles
-router.post("/roles/get", RoleManagementController.getRoleData); // Get single role by ID
-router.put("/roles/update", RoleManagementController.updateRoleData); // Update role
-router.get("/roles/dropdown", RoleManagementController.dropdownRoles);
+    // check if user exists
+    const [user] = await db.query("SELECT * FROM users WHERE roleId = ?", [id]);
 
-// ---------- Users ----------
-router.post("/users", RoleManagementController.addUser); // Create user
-router.get("/users", RoleManagementController.listsUser); // List users
-router.post("/users/get", RoleManagementController.viewUsersData); // View single user
-router.put("/users/update", RoleManagementController.updateUsersData); // Update user
-router.patch("/users/status", RoleManagementController.updateUserStatus); // Update status
-router.delete("/users", RoleManagementController.deleteUser); // Delete user
+    if (!user || user.length === 0) {
+      return res.status(404).json({ error: "User not found" });
+    }
 
-// ---------- Auth ----------
-router.post("/auth/login", RoleManagementController.userLogin);
-router.post("/auth/verify-otp", RoleManagementController.verifyOtp);
-router.post("/auth/forget-password", RoleManagementController.forgetPassword);
-router.post(
-  "/auth/verify-forget-password-otp",
-  RoleManagementController.verifyForgetPasswordOtp
-);
+    const roleId = user[0].roleId;
 
-// ---------- Permissions ----------
-router.get("/test-permission", RoleManagementController.testPermission);
+    const [permissions] = await db.query(
+      "SELECT catId, listId FROM permissions WHERE roleId = ?",
+      [roleId]
+    );
+
+    // group by catId
+    const organizedPermissions = {};
+    permissions.forEach((p) => {
+      if (!organizedPermissions[p.catId]) {
+        organizedPermissions[p.catId] = { catId: p.catId, listId: [p.listId] };
+      } else {
+        organizedPermissions[p.catId].listId.push(p.listId);
+      }
+    });
+
+    res.json({ permissions: Object.values(organizedPermissions) });
+  } catch (err) {
+    console.error("❌ Error in test-permission:", err);
+    res.status(500).json({ error: "Internal Server Error" });
+  }
+});
+
 
 module.exports = router;

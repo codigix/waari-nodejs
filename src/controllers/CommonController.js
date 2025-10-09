@@ -1,90 +1,128 @@
-// src/controllers/CommonController.js
+const db = require('../../db');
 const axios = require('axios');
-const supabase = require('../database/supabaseClient');
 
-class CommonController {
-    // Check token and permissions
-    static async checkToken(token, listId) {
-        try {
-            if (!token) return { status: 408, message: 'Token is required' };
+// ✅ Check token and permissions
+// const checkToken = async (token, listIds) => {
+//   if (!token) {
+//     return { status: 408, message: 'Token is required' };
+//   }
 
-            const { data: user, error: userError } = await supabase
-                .from('users')
-                .select('*')
-                .eq('token', token)
-                .eq('status', 1)
-                .single();
+//   const [user] = await db.query(
+//     'SELECT * FROM users WHERE token = ? AND status = 1',
+//     [token]
+//   );
 
-            if (userError || !user) return { status: 408, message: 'Invalid Token' };
+//   if (!user.length) {
+//     return { status: 408, message: 'Invalid Token' };
+//   }
 
-            const { data: userWithPermissions, error: permError } = await supabase
-                .from('users')
-                .select('*, permissions!inner(listId)')
-                .eq('token', token)
-                .in('permissions.listId', [listId])
-                .single();
+//   const [userWithPermissions] = await db.query(
+//     `SELECT users.*, permissions.listId FROM users
+//      JOIN permissions ON users.roleId = permissions.roleId
+//      WHERE users.token = ? AND permissions.listId IN (?)`,
+//     [token, listIds]
+//   );
 
-            if (permError || !userWithPermissions)
-                return { status: 403, message: 'No access permission for this' };
+//   if (!userWithPermissions.length) {
+//     return { status: 403, message: 'You do not have access permission for this' };
+//   }
 
-            return userWithPermissions;
-        } catch (error) {
-            return { status: 500, message: error.message };
+//   return { status: 200, data: userWithPermissions[0] };
+// };
+const checkToken = async (token, listIds) => {
+  if (!token) {
+    return { status: 408, message: 'Token is required' };
+  }
+
+  // ✅ Find user with token
+  const [users] = await db.query(
+    'SELECT * FROM users WHERE token = ? AND status = 1',
+    [token]
+  );
+
+  if (!users.length) {
+    return { status: 408, message: 'Invalid Token' };
+  }
+
+  const user = users[0];
+
+  // ✅ Check permissions
+  const [userWithPermissions] = await db.query(
+    `SELECT users.*, permissions.listId 
+     FROM users
+     JOIN permissions ON users.roleId = permissions.roleId
+     WHERE users.userId = ? AND permissions.listId IN (?)`,
+    [user.userId, listIds]
+  );
+
+  if (!userWithPermissions.length) {
+    return { status: 403, message: 'You do not have access permission for this' };
+  }
+
+  // ✅ Return user safely
+  return { status: 200, data: userWithPermissions[0] };
+};
+
+
+// ✅ Token lookup (influencersaffiliates)
+const token = async (token) => {
+  if (!token) return [];
+
+  const [result] = await db.query(
+    'SELECT * FROM influencersaffiliates WHERE token = ?',
+    [token]
+  );
+
+  return result.length ? result[0] : [];
+};
+
+// ✅ Generate guest ID
+const generateGuestId = (firstName, lastName) => {
+  const first = firstName?.substring(0, 2) || '';
+  const last = lastName?.substring(0, 2) || '';
+  return (first + last).toUpperCase() + Math.floor(1000 + Math.random() * 9000) + 'S';
+};
+
+// ✅ Token check (users)
+const tokenCheck = async (token) => {
+  if (!token) return [];
+
+  const [result] = await db.query(
+    'SELECT * FROM users WHERE token = ?',
+    [token]
+  );
+  console.log("Token check result:", result);
+  return result.length ? result[0] : [];
+};
+
+
+// ✅ WhatsApp message sender
+const whatsAppMessageSend = async (jsonData) => {
+  try {
+    const whatsappApi = process.env.WHATSAPP_API;
+    if (!whatsappApi) throw new Error('WhatsApp API key is not set in environment variables.');
+
+    const response = await axios.post(
+      'https://api.interakt.ai/v1/public/message/',
+      jsonData,
+      {
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Basic ${whatsappApi}`
         }
-    }
+      }
+    );
 
-    // Validate token
-    static async token(token) {
-        if (!token) return [];
-        const { data, error } = await supabase
-            .from('influencersaffiliates')
-            .select('*')
-            .eq('token', token)
-            .single();
-        if (error || !data) return [];
-        return data;
-    }
+    return response.data;
+  } catch (err) {
+    return { message: err.message };
+  }
+};
 
-    // Generate guest ID
-    static generateGuestId(firstName, lastName) {
-        const f = firstName.substring(0, 2).toUpperCase();
-        const l = lastName.substring(0, 2).toUpperCase();
-        return `${f}${l}${Math.floor(1000 + Math.random() * 9000)}S`;
-    }
-
-    // Token check
-    static async tokenCheck(token) {
-        if (!token) return [];
-        const { data, error } = await supabase
-            .from('users')
-            .select('*')
-            .eq('token', token)
-            .single();
-        if (error || !data) return [];
-        return data;
-    }
-
-    // Send WhatsApp message
-    static async whatsAppMessageSend(jsonData) {
-        try {
-            const apiKey = process.env.WHATSAPP_API;
-            if (!apiKey) throw new Error('WhatsApp API key not set');
-
-            const response = await axios.post(
-                'https://api.interakt.ai/v1/public/message/',
-                jsonData,
-                {
-                    headers: {
-                        'Content-Type': 'application/json',
-                        Authorization: `Basic ${apiKey}`,
-                    },
-                }
-            );
-            return response.data;
-        } catch (error) {
-            return { status: 400, message: error.message };
-        }
-    }
-}
-
-module.exports = CommonController;
+module.exports = {
+  checkToken,
+  token,
+  generateGuestId,
+  tokenCheck,
+  whatsAppMessageSend
+};
