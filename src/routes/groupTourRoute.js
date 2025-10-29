@@ -33,16 +33,59 @@ router.get("/view-group-tour", async (req, res) => {
       cityId: req.query.cityId?.trim() || "",
     };
 
-    // TODO: Replace with actual filtered query
-    const [totalRows] = await db.query(
-      "SELECT COUNT(*) AS total FROM grouptours"
-    );
-    const total = totalRows[0]?.total || 0;
+    // ✅ Build filtered query with JOIN to get tourTypeName
+    let query = `
+      SELECT g.*, t.tourTypeName
+      FROM grouptours g
+      LEFT JOIN tourtype t ON g.tourTypeId = t.tourTypeId
+      WHERE 1=1
+    `;
+    let params = [];
 
-    const [data] = await db.query("SELECT * FROM grouptours LIMIT ? OFFSET ?", [
-      perPage,
-      offset,
-    ]);
+    // ✅ Apply filters
+    if (filters.tourName) {
+      query += ` AND g.tourName LIKE ?`;
+      params.push(`%${filters.tourName}%`);
+    }
+
+    if (filters.tourType) {
+      query += ` AND g.tourTypeId = ?`;
+      params.push(filters.tourType);
+    }
+
+    if (filters.travelStartDate && filters.travelEndDate) {
+      query += ` AND g.startDate >= ? AND g.endDate <= ?`;
+      params.push(filters.travelStartDate, filters.travelEndDate);
+    } else if (filters.travelStartDate) {
+      query += ` AND g.startDate >= ?`;
+      params.push(filters.travelStartDate);
+    } else if (filters.travelEndDate) {
+      query += ` AND g.endDate <= ?`;
+      params.push(filters.travelEndDate);
+    }
+
+    if (filters.totalDuration) {
+      query += ` AND CONCAT(g.days, 'D-', g.night, 'N') LIKE ?`;
+      params.push(`%${filters.totalDuration}%`);
+    }
+
+    if (filters.travelMonth) {
+      const month = moment(filters.travelMonth, "YYYY-MM-DD").format("MM");
+      query += ` AND MONTH(g.startDate) = ?`;
+      params.push(month);
+    }
+
+    // ✅ Count total for pagination
+    let countQuery = query.replace(/SELECT g\.\*, t\.tourTypeName/i, "SELECT COUNT(*) as total");
+    const [countResult] = await db.query(countQuery, params);
+    const total = countResult[0]?.total || 0;
+
+    // ✅ Apply pagination and sorting
+    query += ` ORDER BY g.created_at DESC LIMIT ? OFFSET ?`;
+    params.push(perPage, offset);
+
+    // ✅ Get filtered data
+    const [data] = await db.query(query, params);
 
     res.status(200).json({
       message: "Group tours fetched successfully",
@@ -50,6 +93,8 @@ router.get("/view-group-tour", async (req, res) => {
       total, // total records for pagination
       perPage,
       page,
+      currentPage: page,
+      lastPage: Math.ceil(total / perPage),
       data,
     });
   } catch (error) {
@@ -3289,3 +3334,4 @@ router.get(
 router.post("/add-user", GroupTourController.addUser);
 //router.get("/view-users-data", GroupTourController.viewUsersData);
 module.exports = router;
+

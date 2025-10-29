@@ -34,6 +34,7 @@ app.use(express.urlencoded({ extended: true }));
 app.use(bodyParser.json());
 // Serve static uploads folder
 app.use("/uploads", express.static(path.join(__dirname, "uploads")));
+app.use("/pdfs", express.static(path.join(__dirname, "src/public/pdfs")));
 
 // ✅ JWT Middleware
 const verifyToken = (req, res, next) => {
@@ -138,6 +139,10 @@ app.use("/api", AddTourRoutes);
 const enqueriesRoutes = require("./src/routes/EnqueriesRoutes");
 app.use("/api", enqueriesRoutes);
 
+// PDF Routes
+const pdfRoutes = require("./src/routes/pdfRoutes");
+app.use("/api", pdfRoutes);
+
 // const cityListRoutes = require("./src/routes/cityList");
 // app.use("/api/city-list", cityListRoutes.cityList)
 // const groupTourRoutes = require("./src/routes/groupTourRoute");
@@ -179,3 +184,4 @@ const PORT = process.env.PORT || 3000;
 server.listen(PORT, () => {
   console.log(`✅ Server running at http://localhost:${PORT}`);
 });
+
